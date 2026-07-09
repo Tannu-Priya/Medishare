@@ -1,7 +1,7 @@
 import React, { useState, useContext, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
-import { Pills, Mail, Lock, User, MapPin, AlertCircle, Loader } from "lucide-react";
+import { Pill, Mail, Lock, User, MapPin, AlertCircle, Loader } from "lucide-react";
 
 export default function Register() {
   const { register, user } = useContext(AuthContext);
@@ -72,7 +72,7 @@ export default function Register() {
         {/* Logo */}
         <div className="flex flex-col items-center mb-8 relative">
           <div className="bg-emerald-500/10 p-3.5 rounded-xl border border-emerald-500/20 mb-3">
-            <Pills className="h-8 w-8 text-emerald-400" />
+            <Pill className="h-8 w-8 text-emerald-400" />
           </div>
           <h1 className="text-2xl font-bold bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
             Join MediShare

@@ -12,7 +12,7 @@ import {
   BarChart3,
   User,
   LogOut,
-  Pills,
+  Pill,
 } from "lucide-react";
 
 export const Layout = ({ children }) => {
@@ -49,7 +49,7 @@ export const Layout = ({ children }) => {
           {/* Logo / Title */}
           <div className="flex items-center gap-2 mb-8">
             <div className="bg-emerald-500/20 p-2 rounded-lg border border-emerald-500/40">
-              <Pills className="h-6 w-6 text-emerald-400" />
+              <Pill className="h-6 w-6 text-emerald-400" />
             </div>
             <div>
               <h1 className="font-bold text-lg leading-tight bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
