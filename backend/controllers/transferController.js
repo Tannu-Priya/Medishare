@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import Notification from "../models/Notification.js";
 import ActivityLog from "../models/ActivityLog.js";
 import Report from "../models/Report.js";
+import { broadcastEvent, notifyNearby, emitToUser } from "../socket.js";
 
 // Import Member 2 DSA
 import { Queue } from "../algorithms/Queue.js";
@@ -78,6 +79,14 @@ export const sendTransferRequest = async (req, res) => {
       medicineId,
       quantity,
       status: "Pending",
+      history: [
+        {
+          by: fromStoreId,
+          action: 'Created',
+          note: req.body.note || '',
+          at: Date.now(),
+        },
+      ],
     });
 
     // 3. Log Activity for Undo (LIFO Stack tracking)
@@ -91,7 +100,51 @@ export const sendTransferRequest = async (req, res) => {
     await Notification.create({
       userId: toStoreId,
       message: `${req.user.name} requested transfer of ${quantity} units of ${medicine.name}`,
+      type: 'action',
+      relatedRequestId: requestId,
     });
+
+    // Emit real-time event for new transfer request
+    try {
+      emitToUser(toStoreId, 'newTransferRequest', {
+        request: newRequest,
+        toStoreId,
+        fromStoreId,
+        medicineId: medicineId,
+      });
+    } catch (err) {
+      console.error("Failed to broadcast newTransferRequest", err);
+    }
+
+    // If this is an emergency request, notify nearby NGOs and Pharmacies
+    try {
+      if (req.body && req.body.isEmergency) {
+        // Default radius 5km
+        const radiusMeters = req.body.radiusMeters || 5000;
+        // Find potential responders
+        const responders = await User.find({ role: { $in: ["NGO", "Pharmacy"] } }).select("_id name location");
+
+        // Persist notifications for those within radius and use notifyNearby to emit
+        const nearby = [];
+        for (const r of responders) {
+          if (r.location && r.location.latitude && r.location.longitude) {
+            const dKm = getDistanceKm(req.user.location, r.location);
+            const dMeters = dKm * 1000;
+            if (dMeters <= radiusMeters) {
+              nearby.push(r);
+              await Notification.create({ userId: r._id, message: `${req.user.name} raised an emergency request (${newRequest.requestId}) nearby.`, type: 'emergency', relatedRequestId: newRequest.requestId });
+            }
+          }
+        }
+
+        // Use socket helper to notify nearby connected sockets
+        if (nearby.length > 0) {
+          await notifyNearby(req.user.location, nearby, 'emergencyCreated', { request: newRequest, from: { id: req.user._id, name: req.user.name } }, radiusMeters);
+        }
+      }
+    } catch (err) {
+      console.error('Emergency notify error:', err);
+    }
 
     res.status(201).json({
       success: true,
@@ -186,6 +239,8 @@ export const processTransferRequest = async (req, res) => {
       const medicine = await Medicine.findById(request.medicineId._id);
       if (!medicine || medicine.quantity < request.quantity) {
         request.status = "Rejected";
+        request.history = request.history || [];
+        request.history.push({ by: req.user._id, action: 'Rejected', note: 'Sender insufficient inventory at acceptance time', at: Date.now() });
         await request.save();
         return res.status(400).json({
           success: false,
@@ -224,6 +279,9 @@ export const processTransferRequest = async (req, res) => {
       }
 
       request.status = "Accepted";
+      // record history entry with optional note
+      request.history = request.history || [];
+      request.history.push({ by: req.user._id, action: 'Accepted', note: req.body.note || '', at: Date.now() });
       await request.save();
 
       // Create Report showing "Saved/Redistributed" value
@@ -249,31 +307,52 @@ export const processTransferRequest = async (req, res) => {
       await Notification.create({
         userId: request.fromStoreId,
         message: `${req.user.name} accepted your transfer request ${request.requestId}`,
+        type: 'action',
+        relatedRequestId: request.requestId,
       });
 
+      // Notify via Socket.IO: inform requester and broadcast for dashboards
+      try {
+        // Target requester (the original sender)
+        emitToUser(request.fromStoreId, 'requestStatusChanged', { request });
+        // Global dashboards
+        broadcastEvent('requestStatusChanged', { request });
+
+        // Notify about stock change for the sender's inventory and broadcast
+        emitToUser(request.fromStoreId, 'stockUpdated', { medicineId: medicine._id, storeId: medicine.storeId, quantity: medicine.quantity });
+        broadcastEvent('stockUpdated', { medicineId: medicine._id, storeId: medicine.storeId, quantity: medicine.quantity });
+      } catch (err) {
+        console.error('Broadcast error after accepting request:', err);
+      }
+
     } else {
-      request.status = "Rejected";
+      request.status = 'Rejected';
+      request.history = request.history || [];
+      request.history.push({ by: req.user._id, action: 'Rejected', note: req.body.note || '', at: Date.now() });
       await request.save();
 
       // Log activity
       await ActivityLog.create({
         storeId: req.user._id,
-        action: "REJECT_TRANSFER",
+        action: 'REJECT_TRANSFER',
         details: `Rejected transfer request ${request.requestId}`,
       });
 
-      // Notify recipient
+      // Notify requester about rejection
       await Notification.create({
         userId: request.fromStoreId,
         message: `${req.user.name} rejected your transfer request ${request.requestId}`,
+        type: 'action',
+        relatedRequestId: request.requestId,
       });
-    }
 
-    res.json({
-      success: true,
-      message: `Request successfully ${status.toLowerCase()}`,
-      data: request,
-    });
+      try {
+        emitToUser(request.fromStoreId, 'requestStatusChanged', { request });
+        broadcastEvent('requestStatusChanged', { request });
+      } catch (err) {
+        console.error('Broadcast error after rejecting request:', err);
+      }
+    }
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -294,7 +373,7 @@ export const undoLastAction = async (req, res) => {
     // 2. Load into a custom Stack (LIFO)
     const stack = new Stack();
     // We reverse so that the oldest is pushed first, and latest is at top
-    logs.slice().reverse().forEach((log) => stack.push(log.toObject()));
+                emitToUser(request.fromStoreId, 'requestStatusChanged', { request });
 
     if (stack.isEmpty()) {
       return res.status(400).json({
@@ -481,6 +560,27 @@ export const readNotifications = async (req, res) => {
   }
 };
 
+// Mark a single notification as read
+export const markNotificationRead = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const notif = await Notification.findById(id);
+    if (!notif) {
+      return res.status(404).json({ success: false, message: 'Notification not found', error: { code: 'NOT_FOUND' } });
+    }
+    if (notif.userId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized', error: { code: 'UNAUTHORIZED' } });
+    }
+    if (!notif.isRead) {
+      notif.isRead = true;
+      await notif.save();
+    }
+    res.json({ success: true, message: 'Notification marked read', data: notif });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Server Error', error: { code: 'SERVER_ERROR', details: error.message } });
+  }
+};
+
 // Analytics & Reports API
 export const getAnalyticsStats = async (req, res) => {
   const storeId = req.user._id;
@@ -551,5 +651,22 @@ export const generateExpiredReport = async (req, res) => {
       message: "Server Error",
       error: { code: "SERVER_ERROR", details: error.message }
     });
+  }
+};
+
+// Get transfer request by requestId (e.g., REQ101)
+export const getRequestByRequestId = async (req, res) => {
+  const { requestId } = req.params;
+  try {
+    const request = await TransferRequest.findOne({ requestId })
+      .populate('fromStoreId', 'name role location')
+      .populate('toStoreId', 'name role location')
+      .populate('medicineId');
+    if (!request) {
+      return res.status(404).json({ success: false, message: 'Request not found', error: { code: 'NOT_FOUND' } });
+    }
+    res.json({ success: true, message: 'Request fetched', data: request });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Server Error', error: { code: 'SERVER_ERROR', details: err.message } });
   }
 };

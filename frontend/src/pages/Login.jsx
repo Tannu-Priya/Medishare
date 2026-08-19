@@ -13,7 +13,7 @@ export default function Login() {
 
   useEffect(() => {
     if (user) {
-      navigate("/");
+      navigate("/dashboard");
     }
   }, [user, navigate]);
 
@@ -26,7 +26,7 @@ export default function Login() {
     setLoading(false);
 
     if (res.success) {
-      navigate("/");
+      navigate("/dashboard");
     } else {
       setError(res.message);
     }

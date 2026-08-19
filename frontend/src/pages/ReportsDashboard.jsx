@@ -43,6 +43,117 @@ export default function ReportsDashboard() {
     }
   };
 
+  const exportPDF = () => {
+    if (!selectedReport) return;
+    const printWindow = window.open("", "_blank");
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>${selectedReport.title}</title>
+          <style>
+            body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 40px; color: #1e293b; background-color: #ffffff; }
+            h1 { color: #0f766e; border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 8px; font-size: 24px; }
+            .meta { margin-bottom: 30px; font-size: 13px; color: #64748b; line-height: 1.5; }
+            h3 { color: #334155; margin-top: 25px; margin-bottom: 10px; font-size: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+            th, td { border: 1px solid #cbd5e1; padding: 10px 12px; text-align: left; font-size: 13px; }
+            th { background-color: #f1f5f9; color: #334155; font-weight: 700; }
+            tr:nth-child(even) { background-color: #f8fafc; }
+            .total-row { font-weight: 700; background-color: #f1f5f9 !important; }
+            .footer { margin-top: 50px; text-align: center; font-size: 11px; color: #94a3b8; border-t: 1px solid #e2e8f0; padding-top: 15px; }
+          </style>
+        </head>
+        <body>
+          <h1>${selectedReport.title}</h1>
+          <div class="meta">
+            <p><strong>Platform:</strong> MediShare intelligent Redistribution Network</p>
+            <p><strong>Report Type:</strong> ${selectedReport.type} Stock Audit</p>
+            <p><strong>Date Generated:</strong> ${new Date(selectedReport.createdAt).toLocaleString()}</p>
+          </div>
+          ${selectedReport.type === 'Expired' ? `
+            <h3>Audit Statistics Summary</h3>
+            <p><strong>Total Expired Quantity:</strong> ${selectedReport.data.totalQuantity} units</p>
+            <p><strong>Total Lost Valuation:</strong> ₹${selectedReport.data.totalValueLost.toLocaleString()}</p>
+            <h3>Expired Batches Breakdown</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Medicine Name</th>
+                  <th>Quantity (Units)</th>
+                  <th>Valuation (INR)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${selectedReport.data.details.map(d => `
+                  <tr>
+                    <td>${d.name}</td>
+                    <td>${d.quantity}</td>
+                    <td>₹${d.value.toLocaleString()}</td>
+                  </tr>
+                `).join('')}
+                <tr class="total-row">
+                  <td>TOTAL LOST</td>
+                  <td>${selectedReport.data.totalQuantity} units</td>
+                  <td>₹${selectedReport.data.totalValueLost.toLocaleString()}</td>
+                </tr>
+              </tbody>
+            </table>
+          ` : `
+            <h3>Reallocation Allocation Event</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Medicine Name</th>
+                  <th>Redistributed Quantity (Units)</th>
+                  <th>Redirection Value Saved (INR)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>${selectedReport.data.medicineName}</td>
+                  <td>${selectedReport.data.quantity}</td>
+                  <td>₹${selectedReport.data.valueSaved.toLocaleString()}</td>
+                </tr>
+              </tbody>
+            </table>
+          `}
+          <div class="footer">
+            MediShare platform certified compliance document. Generated automatically.
+          </div>
+          <script>
+            window.onload = function() { window.print(); window.close(); }
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  const exportExcel = () => {
+    if (!selectedReport) return;
+    let csvContent = "\uFEFF"; // Byte Order Mark for Excel UTF-8 compliance
+    
+    if (selectedReport.type === "Expired") {
+      csvContent += "Medicine Name,Quantity (Units),Value (INR)\r\n";
+      selectedReport.data.details.forEach(item => {
+        csvContent += `"${item.name}",${item.quantity},${item.value}\r\n`;
+      });
+      csvContent += `TOTALS,${selectedReport.data.totalQuantity},${selectedReport.data.totalValueLost}\r\n`;
+    } else {
+      csvContent += "Medicine Name,Quantity (Units),Value Saved (INR)\r\n";
+      csvContent += `"${selectedReport.data.medicineName}",${selectedReport.data.quantity},${selectedReport.data.valueSaved}\r\n`;
+    }
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const encodedUri = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `${selectedReport.title.replace(/\s+/g, "_")}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -159,6 +270,23 @@ export default function ReportsDashboard() {
                     {new Date(selectedReport.createdAt).toLocaleString()}
                   </p>
                 </div>
+                
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={exportExcel}
+                    className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-800 text-[10px] font-bold rounded-lg hover:bg-slate-900 transition text-emerald-400 cursor-pointer"
+                    title="Export as CSV/Excel"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" /> Excel
+                  </button>
+                  <button
+                    onClick={exportPDF}
+                    className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-800 text-[10px] font-bold rounded-lg hover:bg-slate-900 transition text-teal-400 cursor-pointer"
+                    title="Export as PDF Document"
+                  >
+                    <FileText className="h-3.5 w-3.5" /> PDF
+                  </button>
+                </div>
               </div>
 
               {selectedReport.type === "Expired" ? (
@@ -181,10 +309,10 @@ export default function ReportsDashboard() {
                   <h4 className="text-[10px] font-bold text-slate-400 uppercase">Expired Items Breakdown:</h4>
                   <div className="space-y-2 max-h-[180px] overflow-y-auto pr-1">
                     {selectedReport.data.details.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center text-xs p-2 bg-slate-905 border border-slate-900 rounded-lg">
+                      <div key={idx} className="flex justify-between items-center text-xs p-2 bg-slate-900 border border-slate-950 rounded-lg">
                         <span className="font-semibold text-slate-300">{item.name}</span>
-                        <span className="text-slate-400">
-                          {item.quantity} units (Valued: ₹{item.value})
+                        <span className="text-slate-450">
+                          {item.quantity} units (Valued: ₹{item.value.toLocaleString()})
                         </span>
                       </div>
                     ))}

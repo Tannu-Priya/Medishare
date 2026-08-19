@@ -32,6 +32,15 @@ const transferRequestSchema = new mongoose.Schema({
     enum: ["Pending", "Accepted", "Rejected"],
     default: "Pending",
   },
+  // history of actions (notes left when accepting/rejecting, or other status changes)
+  history: [
+    {
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      action: { type: String, enum: ['Created', 'Accepted', 'Rejected', 'Updated'], default: 'Created' },
+      note: { type: String },
+      at: { type: Date, default: Date.now },
+    },
+  ],
   createdAt: {
     type: Date,
     default: Date.now,

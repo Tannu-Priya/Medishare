@@ -18,7 +18,7 @@ export default function Register() {
 
   useEffect(() => {
     if (user) {
-      navigate("/");
+      navigate("/dashboard");
     }
   }, [user, navigate]);
 
@@ -56,7 +56,7 @@ export default function Register() {
     setLoading(false);
 
     if (res.success) {
-      navigate("/");
+      navigate("/dashboard");
     } else {
       setError(res.message);
     }

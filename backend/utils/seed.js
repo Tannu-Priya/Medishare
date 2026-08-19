@@ -25,6 +25,14 @@ export const seedDatabase = async () => {
     // Create 5 sample facilities (within 10km bounds)
     const storesData = [
       {
+        name: "System Administrator",
+        email: "admin@medishare.com",
+        password: hashedPassword,
+        role: "Admin",
+        address: "MediShare HQ, Tech Park",
+        location: { latitude: 12.9716, longitude: 77.5946 },
+      },
+      {
         name: "City Care Pharmacy",
         email: "citycare@pharmacy.com",
         password: hashedPassword,

@@ -39,3 +39,15 @@ export const protect = async (req, res, next) => {
     });
   }
 };
+
+export const adminOnly = (req, res, next) => {
+  if (req.user && req.user.role === "Admin") {
+    next();
+  } else {
+    res.status(403).json({
+      success: false,
+      message: "Not authorized, admin access required",
+      error: { code: "ADMIN_REQUIRED" }
+    });
+  }
+};

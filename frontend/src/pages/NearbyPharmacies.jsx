@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from "react";
 import API from "../services/api";
 import { AuthContext } from "../context/AuthContext";
 import { Search, MapPin, Share2, Send, Info, RefreshCw, Layers } from "lucide-react";
+import LiveMap from "../components/LiveMap";
 
 export default function NearbyPharmacies() {
   const { user } = useContext(AuthContext);
@@ -80,6 +81,11 @@ export default function NearbyPharmacies() {
 
   return (
     <div className="space-y-6">
+      {/* Live Map Preview */}
+      <div className="glass-panel p-4 rounded-2xl">
+        <h3 className="font-bold text-sm text-slate-200 mb-2">Live Map</h3>
+        <LiveMap />
+      </div>
       {/* Search Header */}
       <div className="glass-panel p-5 rounded-2xl flex flex-col md:flex-row gap-4 items-center justify-between">
         <div>

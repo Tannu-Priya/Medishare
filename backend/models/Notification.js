@@ -10,6 +10,17 @@ const notificationSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  // type/severity help the frontend decide presentation (toast priority, color)
+  type: {
+    type: String,
+    enum: ['info','action','warning','emergency'],
+    default: 'info'
+  },
+  // optional link to a related resource (e.g. transfer request id)
+  relatedRequestId: {
+    type: String,
+    default: null,
+  },
   isRead: {
     type: Boolean,
     required: true,

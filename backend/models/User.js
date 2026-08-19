@@ -19,7 +19,7 @@ const userSchema = new mongoose.Schema({
   role: {
     type: String,
     required: true,
-    enum: ["Pharmacy", "Hospital", "NGO", "Wholesaler"],
+    enum: ["Admin", "Pharmacy", "Hospital", "NGO", "Wholesaler"],
     default: "Pharmacy",
   },
   address: {

@@ -38,6 +38,14 @@ export const addMedicine = async (req, res) => {
       status: new Date(expiryDate) < new Date() ? "Expired" : "Available",
     });
 
+    // Broadcast stock update
+    try {
+      const { broadcastEvent } = await import('../socket.js');
+      broadcastEvent('stockUpdated', { medicineId: medicine._id, storeId: medicine.storeId, quantity: medicine.quantity });
+    } catch (err) {
+      console.error('Failed to broadcast stock update on addMedicine', err);
+    }
+
     res.status(201).json({
       success: true,
       message: "Medicine added to inventory successfully",
@@ -90,6 +98,14 @@ export const updateMedicine = async (req, res) => {
 
     const updated = await medicine.save();
 
+    // Broadcast stock update
+    try {
+      const { broadcastEvent } = await import('../socket.js');
+      broadcastEvent('stockUpdated', { medicineId: updated._id, storeId: updated.storeId, quantity: updated.quantity });
+    } catch (err) {
+      console.error('Failed to broadcast stock update on updateMedicine', err);
+    }
+
     res.json({
       success: true,
       message: "Medicine updated successfully",
@@ -129,6 +145,14 @@ export const deleteMedicine = async (req, res) => {
     }
 
     await medicine.deleteOne();
+
+    // Broadcast deletion/stock change
+    try {
+      const { broadcastEvent } = await import('../socket.js');
+      broadcastEvent('stockRemoved', { medicineId: medicine._id, storeId: medicine.storeId });
+    } catch (err) {
+      console.error('Failed to broadcast stock removal', err);
+    }
 
     res.json({
       success: true,
